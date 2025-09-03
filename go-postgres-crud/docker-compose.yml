@@ -1,0 +1,40 @@
+# This file defines the multi-container Docker application.
+# It sets up two services: 'db' for the PostgreSQL database and 'app' for the Go application.
+version: '3.8'
+
+services:
+  # The PostgreSQL database service
+  db:
+    image: postgres:14-alpine  # Use the official PostgreSQL 14 image on Alpine Linux
+    container_name: go_crud_db
+    environment:
+      - POSTGRES_USER=admin      # Set the database user
+      - POSTGRES_PASSWORD=secret # Set the database password
+      - POSTGRES_DB=gocrud       # Set the database name
+    ports:
+      - "5432:5432"            # Map port 5432 on the host to 5432 in the container
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql # Mount the init script to create the table on startup
+      - postgres_data:/var/lib/postgresql/data          # Persist database data using a named volume
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d gocrud"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # The Go application service
+  app:
+    build: . # Build the image from the Dockerfile in the current directory
+    container_name: go_crud_app
+    ports:
+      - "8080:8080" # Map port 8080 on the host to 8080 in the container
+    environment:
+      # The database connection string. It refers to the 'db' service by its name.
+      - DB_SOURCE=postgresql://admin:secret@db:5432/gocrud?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy # Wait for the db service to be healthy before starting
+    restart: on-failure # Restart the container if it fails
+
+volumes:
+  postgres_data: # Define the named volume for data persistence 

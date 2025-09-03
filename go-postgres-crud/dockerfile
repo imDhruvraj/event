@@ -1,0 +1,37 @@
+# Use a multi-stage build to keep the final image small and secure.
+
+# ---- Build Stage ----
+# Use the official Go image as the build environment.
+FROM golang:1.21-alpine AS builder
+
+# Set the working directory inside the container.
+WORKDIR /app
+
+# Copy go.mod and go.sum files to download dependencies first.
+# This leverages Docker's layer caching.
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy the rest of the application source code.
+COPY . .
+
+# Build the Go application.
+# -o /app/main: specifies the output binary name and location.
+# CGO_ENABLED=0: disables CGO to create a static binary.
+# GOOS=linux: specifies the target operating system.
+RUN CGO_ENABLED=0 GOOS=linux go build -o /app/main ./main.go
+
+# ---- Run Stage ----
+# Use a minimal, non-root base image for the final application.
+FROM alpine:latest
+
+WORKDIR /app
+
+# Copy the built binary from the 'builder' stage.
+COPY --from=builder /app/main .
+
+# Expose port 8080 to the outside world.
+EXPOSE 8080
+
+# Command to run the executable when the container starts.
+CMD ["./main"]
